@@ -1,0 +1,190 @@
+package uk.gov.hmcts.reform.dev.controllers;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import uk.gov.hmcts.reform.dev.exceptions.GlobalExceptionHandler;
+import uk.gov.hmcts.reform.dev.exceptions.TaskNotFoundException;
+import uk.gov.hmcts.reform.dev.models.Task;
+import uk.gov.hmcts.reform.dev.models.TaskStatus;
+import uk.gov.hmcts.reform.dev.models.UpdateTaskStatusRequest;
+import uk.gov.hmcts.reform.dev.services.TaskService;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(TaskController.class)
+@Import(GlobalExceptionHandler.class)
+class TaskControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @MockBean
+    private TaskService taskService;
+
+    @Test
+    void shouldReturnAllTasks() throws Exception {
+        Task task = buildTask();
+
+        when(taskService.getAllTasks()).thenReturn(List.of(task));
+
+        mockMvc.perform(get("/tasks"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value("task-1"))
+            .andExpect(jsonPath("$[0].title").value("Prepare hearing notes"))
+            .andExpect(jsonPath("$[0].status").value("TODO"));
+    }
+
+    @Test
+    void shouldReturnTasksByStatus() throws Exception {
+        Task task = buildTask();
+
+        when(taskService.getTasksByStatus(TaskStatus.TODO)).thenReturn(List.of(task));
+
+        mockMvc.perform(get("/tasks").param("status", "TODO"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value("task-1"))
+            .andExpect(jsonPath("$[0].status").value("TODO"));
+    }
+
+    @Test
+    void shouldReturnTaskById() throws Exception {
+        Task task = buildTask();
+
+        when(taskService.getTaskById("task-1")).thenReturn(task);
+
+        mockMvc.perform(get("/tasks/task-1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value("task-1"))
+            .andExpect(jsonPath("$.title").value("Prepare hearing notes"));
+    }
+
+    @Test
+    void shouldReturn404WhenTaskNotFound() throws Exception {
+        when(taskService.getTaskById("missing-id"))
+            .thenThrow(new TaskNotFoundException("missing-id"));
+
+        mockMvc.perform(get("/tasks/missing-id"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value("Task not found with id: missing-id"));
+    }
+
+    @Test
+    void shouldCreateTaskAndReturnLocationHeader() throws Exception {
+        Task request = new Task();
+        request.setTitle("Prepare hearing notes");
+        request.setDescription("Review the case bundle");
+        request.setDueDateTime(LocalDateTime.now().plusDays(2));
+
+        Task created = buildTask();
+
+        when(taskService.createTask(any(Task.class))).thenReturn(created);
+
+        mockMvc.perform(post("/tasks")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isCreated())
+            .andExpect(header().string("Location", "/tasks/task-1"))
+            .andExpect(jsonPath("$.id").value("task-1"))
+            .andExpect(jsonPath("$.title").value("Prepare hearing notes"))
+            .andExpect(jsonPath("$.status").value("TODO"));
+    }
+
+    @Test
+    void shouldReturn400WhenCreatingTaskWithBlankTitle() throws Exception {
+        String invalidRequest = """
+            {
+              "title": "",
+              "description": "Review the case bundle",
+              "dueDateTime": "2026-06-20T10:00:00"
+            }
+            """;
+
+        mockMvc.perform(post("/tasks")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(invalidRequest))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.messages.title").value("Title must not be blank"));
+    }
+
+    @Test
+    void shouldUpdateTaskStatus() throws Exception {
+        UpdateTaskStatusRequest request = new UpdateTaskStatusRequest();
+        request.setStatus(TaskStatus.DONE);
+
+        Task updated = buildTask();
+        updated.setStatus(TaskStatus.DONE);
+
+        when(taskService.updateTaskStatus(eq("task-1"), eq(TaskStatus.DONE))).thenReturn(updated);
+
+        mockMvc.perform(patch("/tasks/task-1/status")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("DONE"));
+    }
+
+    @Test
+    void shouldReturn400WhenUpdatingTaskStatusWithNullStatus() throws Exception {
+        String invalidRequest = """
+            {
+              "status": null
+            }
+            """;
+
+        mockMvc.perform(patch("/tasks/task-1/status")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(invalidRequest))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.messages.status").value("Status must not be null"));
+    }
+
+    @Test
+    void shouldDeleteTask() throws Exception {
+        doNothing().when(taskService).deleteTask("task-1");
+
+        mockMvc.perform(delete("/tasks/task-1"))
+            .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void shouldReturn404WhenDeletingMissingTask() throws Exception {
+        org.mockito.Mockito.doThrow(new TaskNotFoundException("missing-id"))
+            .when(taskService).deleteTask("missing-id");
+
+        mockMvc.perform(delete("/tasks/missing-id"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.message").value("Task not found with id: missing-id"));
+    }
+
+    private Task buildTask() {
+        Task task = new Task();
+        task.setId("task-1");
+        task.setTitle("Prepare hearing notes");
+        task.setDescription("Review the case bundle");
+        task.setStatus(TaskStatus.TODO);
+        task.setDueDateTime(LocalDateTime.now().plusDays(2));
+        task.setCreatedAt(LocalDateTime.now());
+        task.setUpdatedAt(LocalDateTime.now());
+        return task;
+    }
+}

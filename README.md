@@ -1,10 +1,94 @@
-# HMCTS Dev Test Backend
-This will be the backend for the brand new HMCTS case management system. As a potential candidate we are leaving
-this in your hands. Please refer to the brief for the complete list of tasks! Complete as much as you can and be
-as creative as you want.
+# HMCTS Task Management API
 
-You should be able to run `./gradlew build` to start with to ensure it builds successfully. Then from that you
-can run the service in IntelliJ (or your IDE of choice) or however you normally would.
+This project is a Spring Boot REST API developed as part of the HMCTS coding challenge.
+It provides functionality to create, retrieve, update, filter, and delete tasks (cases) with proper validation, error handling, and persistence using PostgreSQL.
 
-There is an example endpoint provided to retrieve an example of a case. You are free to add/remove fields as you
-wish.
+---
+
+## 🚀 Tech Stack
+
+- Java 21
+- Spring Boot 3
+- Spring Web
+- Spring Data JPA
+- PostgreSQL
+- Hibernate Validator (Jakarta Validation)
+- Gradle
+- JUnit 5 + Mockito
+- Testcontainers (integration testing)
+- RestAssured (smoke testing)
+- HikariCP (connection pooling)
+
+---
+
+## 🧱 Architecture
+
+Controller → Service → Repository → Database
+
+---
+
+## 📦 Running the Application
+
+### Prerequisites
+- Java 21
+- PostgreSQL running locally
+
+### Database Setup
+CREATE DATABASE taskdb;
+
+application.yaml:
+spring:
+datasource:
+url: jdbc:postgresql://localhost:5432/taskdb
+username: postgres
+password: postgres
+
+### Run
+./gradlew bootRun
+
+App runs at:
+http://localhost:4000
+
+---
+
+## 📖 API Documentation
+http://localhost:4000/swagger-ui/index.html
+
+---
+
+## 📌 Endpoints
+POST /tasks
+GET /tasks
+GET /tasks?status=TODO
+GET /tasks/{id}
+PATCH /tasks/{id}/status
+DELETE /tasks/{id}
+
+---
+
+## 🧪 Testing
+./gradlew test
+
+---
+
+## 🔐 Validation & Error Handling
+- Uses @Valid
+- Centralised exception handling
+- Proper HTTP status codes
+
+---
+
+
+## 🔒 Security
+Authentication and authorization were not implemented as they were not part of the challenge requirements.
+
+In a production system, this API would be secured using:
+
+- Spring Security
+- Role-based access control (RBAC)
+- JWT or OAuth2 authentication
+
+---
+
+## 👤 Author
+Claudio Felgueiras
